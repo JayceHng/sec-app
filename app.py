@@ -16,7 +16,7 @@ from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 
 # 백엔드 버전: 이 값 한 곳에서만 정합니다. 버전을 올릴 때는 이 줄만 수정하세요.
-API_VERSION = "1.0"
+API_VERSION = "1.1"
 
 # [취약점] API 문서(Swagger UI)를 인증 없이 외부에 노출
 app = FastAPI(
