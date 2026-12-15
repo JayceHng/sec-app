@@ -1,6 +1,6 @@
-# DevSecOps 3단계: 1~3단계를 모두 포함합니다. 새로 더해진 것은 semgrep 입니다.
+# DevSecOps 6단계: 1~6단계를 모두 포함합니다. 새로 더해진 것은 trivy config 입니다.
 #
-#   gitleaks -> bandit -> semgrep -> 빌드, 테스트, push
+#   gitleaks -> bandit -> semgrep -> pip-audit -> hadolint -> trivy config -> 빌드, 테스트, push
 #   어느 단계든 실패하면 -> Slack 알림
 #
 # 쓰는 법: 이 파일을 .github/workflows 폴더로 옮기면 적용됩니다.
@@ -66,12 +66,49 @@ jobs:
           pip install semgrep
           semgrep scan --config auto --error .
 
-  # 4. 빌드 -> 테스트 -> push
-  #    앞의 점검을 모두 통과해야 시작합니다.
-  build-scan-push:
-    name: 4. Build, Test, Push
+  # 4. SCA: 사용하는 라이브러리에 알려진 취약점(CVE)이 있는지 찾습니다.
+  sca:
+    name: 4. SCA (pip-audit)
     runs-on: ubuntu-latest
     needs: semgrep
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.11"
+      - name: pip-audit
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt
+
+  # 5. Dockerfile 작성 규칙 점검
+  hadolint:
+    name: 5. Dockerfile Lint (hadolint)
+    runs-on: ubuntu-latest
+    needs: sca
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - name: hadolint
+        run: docker run --rm -i hadolint/hadolint < Dockerfile
+
+  # 6. Dockerfile 보안 설정 점검 (root 실행, 시크릿 노출 등)
+  trivy-config:
+    name: 6. Dockerfile Scan (trivy config)
+    runs-on: ubuntu-latest
+    needs: hadolint
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - name: trivy config (HIGH 이상이면 실패)
+        run: |
+          docker run --rm -v "$PWD:/repo" aquasec/trivy:latest \
+            config --exit-code 1 --severity HIGH,CRITICAL /repo
+
+  # 7. 빌드 -> 테스트 -> push
+  #    앞의 점검을 모두 통과해야 시작합니다.
+  build-scan-push:
+    name: 7. Build, Test, Push
+    runs-on: ubuntu-latest
+    needs: trivy-config
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
 
@@ -121,7 +158,7 @@ jobs:
   alert:
     name: Alert (Slack 알림)
     runs-on: ubuntu-latest
-    needs: [secret-scan, bandit, semgrep, build-scan-push]
+    needs: [secret-scan, bandit, semgrep, sca, hadolint, trivy-config, build-scan-push]
     if: failure()
     env:
       RESULTS: ${{ toJSON(needs) }}          # 위 Job 들의 결과 (success, failure, skipped)
