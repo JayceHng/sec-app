@@ -1,0 +1,11 @@
+# [취약점] 알려진 CVE가 있는 오래된 버전으로 고정 (SCA 실습용)
+fastapi==0.65.1
+starlette==0.14.2
+pydantic==1.8.2
+uvicorn==0.13.4
+click==7.1.2
+h11==0.12.0
+typing-extensions==3.10.0.0
+PyMySQL==1.0.2
+requests==2.25.1
+urllib3==1.26.4

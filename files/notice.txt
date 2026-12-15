@@ -1,0 +1,2 @@
+DevSecOps 실습 서버 공지사항입니다.
+이 파일은 /api/file?name=notice.txt 로 조회됩니다.
