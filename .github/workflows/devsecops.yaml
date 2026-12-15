@@ -1,6 +1,6 @@
-# DevSecOps 6단계: 1~6단계를 모두 포함합니다. 새로 더해진 것은 trivy config 입니다.
+# DevSecOps 7단계: 1~7단계를 모두 포함합니다. 새로 더해진 것은 trivy image 입니다.
 #
-#   gitleaks -> bandit -> semgrep -> pip-audit -> hadolint -> trivy config -> 빌드, 테스트, push
+#   gitleaks -> bandit -> semgrep -> pip-audit -> hadolint -> trivy config -> 빌드, 테스트, trivy image, push
 #   어느 단계든 실패하면 -> Slack 알림
 #
 # 쓰는 법: 이 파일을 .github/workflows 폴더로 옮기면 적용됩니다.
@@ -103,10 +103,11 @@ jobs:
           docker run --rm -v "$PWD:/repo" aquasec/trivy:latest \
             config --exit-code 1 --severity HIGH,CRITICAL /repo
 
-  # 7. 빌드 -> 테스트 -> push
+  # 7. 빌드 -> 테스트 -> 이미지 스캔 -> push
   #    앞의 점검을 모두 통과해야 시작합니다.
+  #    이미지 스캔을 통과해야 Docker Hub 에 올립니다.
   build-scan-push:
-    name: 7. Build, Test, Push
+    name: 7. Build, Image Scan, Push
     runs-on: ubuntu-latest
     needs: trivy-config
     steps:
@@ -139,6 +140,13 @@ jobs:
           echo
           curl -fs http://localhost:5000/api/version | grep '"api-version"'
           docker rm -f api-test
+
+      # 이미지 안의 OS 패키지와 라이브러리에 수정 가능한 HIGH 이상 CVE 가 있으면 실패합니다.
+      - name: trivy image (HIGH 이상이면 실패)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest \
+            image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed \
+            "$IMAGE_NAME:${{ steps.tag.outputs.tag }}"
 
       - name: Push to Docker Hub
         # Docker Hub 시크릿은 실제로 쓰는 이 스텝에만 전달합니다.
