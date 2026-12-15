@@ -1,6 +1,6 @@
-# DevSecOps 2단계: 1~2단계를 모두 포함합니다. 새로 더해진 것은 bandit 입니다.
+# DevSecOps 3단계: 1~3단계를 모두 포함합니다. 새로 더해진 것은 semgrep 입니다.
 #
-#   gitleaks -> bandit -> 빌드, 테스트, push
+#   gitleaks -> bandit -> semgrep -> 빌드, 테스트, push
 #   어느 단계든 실패하면 -> Slack 알림
 #
 # 쓰는 법: 이 파일을 .github/workflows 폴더로 옮기면 적용됩니다.
@@ -19,10 +19,9 @@ on:
 permissions:
   contents: read
 
+# 액션은 태그(v4) 대신 커밋 SHA 로 고정합니다. 태그는 나중에 다른 코드로 바뀔 수 있기 때문입니다.
 env:
   IMAGE_NAME: sec-api
-  DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
-  DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
 
 jobs:
   # 1. 시크릿 스캔: 지금 코드에 키, 비밀번호, 토큰이 들어 있는지 찾습니다.
@@ -32,7 +31,7 @@ jobs:
     name: 1. Secret Scan (gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - name: gitleaks
         run: |
           docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest dir /repo -v
@@ -43,23 +42,38 @@ jobs:
     runs-on: ubuntu-latest
     needs: secret-scan
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.11"
       - name: bandit (Medium 이상이면 실패)
         run: |
           pip install bandit
-          bandit -r . -ll --exit-zero
+          bandit -r . -ll
 
-  # 3. 빌드 -> 테스트 -> push
-  #    앞의 점검을 모두 통과해야 시작합니다.
-  build-scan-push:
-    name: 3. Build, Test, Push
+  # 3. SAST: bandit 과 다른 규칙으로 한 번 더 봅니다.
+  semgrep:
+    name: 3. SAST (semgrep)
     runs-on: ubuntu-latest
     needs: bandit
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.11"
+      - name: semgrep
+        run: |
+          pip install semgrep
+          semgrep scan --config auto --error .
+
+  # 4. 빌드 -> 테스트 -> push
+  #    앞의 점검을 모두 통과해야 시작합니다.
+  build-scan-push:
+    name: 4. Build, Test, Push
+    runs-on: ubuntu-latest
+    needs: semgrep
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
 
       # 태그 규칙은 devops.yml, devops-cd.yml 과 같습니다.
       - name: Read image tag from commit message
@@ -90,6 +104,10 @@ jobs:
           docker rm -f api-test
 
       - name: Push to Docker Hub
+        # Docker Hub 시크릿은 실제로 쓰는 이 스텝에만 전달합니다.
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
         run: |
           echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin
           TARGET="$DOCKER_USERNAME/$IMAGE_NAME:${{ steps.tag.outputs.tag }}"
@@ -103,7 +121,7 @@ jobs:
   alert:
     name: Alert (Slack 알림)
     runs-on: ubuntu-latest
-    needs: [secret-scan, bandit, build-scan-push]
+    needs: [secret-scan, bandit, semgrep, build-scan-push]
     if: failure()
     env:
       RESULTS: ${{ toJSON(needs) }}          # 위 Job 들의 결과 (success, failure, skipped)
