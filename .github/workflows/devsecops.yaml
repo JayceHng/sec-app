@@ -1,6 +1,6 @@
-# DevSecOps 1단계: gitleaks 로 시크릿을 점검한 뒤 빌드, 테스트, push 합니다.
+# DevSecOps 2단계: 1~2단계를 모두 포함합니다. 새로 더해진 것은 bandit 입니다.
 #
-#   gitleaks -> 빌드, 테스트, push
+#   gitleaks -> bandit -> 빌드, 테스트, push
 #   어느 단계든 실패하면 -> Slack 알림
 #
 # 쓰는 법: 이 파일을 .github/workflows 폴더로 옮기면 적용됩니다.
@@ -37,12 +37,27 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest dir /repo -v
 
-  # 2. 빌드 -> 테스트 -> push
-  #    앞의 점검을 모두 통과해야 시작합니다.
-  build-scan-push:
-    name: 2. Build, Test, Push
+  # 2. SAST: 소스코드에서 취약한 패턴(SQL Injection, 명령 실행 등)을 찾습니다.
+  bandit:
+    name: 2. SAST (bandit)
     runs-on: ubuntu-latest
     needs: secret-scan
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: bandit (Medium 이상이면 실패)
+        run: |
+          pip install bandit
+          bandit -r . -ll
+
+  # 3. 빌드 -> 테스트 -> push
+  #    앞의 점검을 모두 통과해야 시작합니다.
+  build-scan-push:
+    name: 3. Build, Test, Push
+    runs-on: ubuntu-latest
+    needs: bandit
     steps:
       - uses: actions/checkout@v4
 
@@ -88,7 +103,7 @@ jobs:
   alert:
     name: Alert (Slack 알림)
     runs-on: ubuntu-latest
-    needs: [secret-scan, build-scan-push]
+    needs: [secret-scan, bandit, build-scan-push]
     if: failure()
     env:
       RESULTS: ${{ toJSON(needs) }}          # 위 Job 들의 결과 (success, failure, skipped)
