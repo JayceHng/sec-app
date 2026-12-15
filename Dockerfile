@@ -1,6 +1,6 @@
 # [취약점] 지원 종료된 오래된 OS(Debian buster) 베이스 이미지 (이미지 스캔 실습용)
 # [수정] Python 3.9 -> 3.11 (취약점이 고쳐진 라이브러리 버전이 3.11 이상을 요구)
-FROM python:3.11-slim-buster
+FROM python:3.12-slim
 
 WORKDIR /app
 
