@@ -32,8 +32,8 @@ SECRET_KEY = "super-secret-key-12345"
 AWS_ACCESS_KEY_ID = "AKIAIOSFODNN7EXAMPLE"
 AWS_SECRET_ACCESS_KEY = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
 # [취약점] 하드코딩된 내부 API 키와 관리자용 JWT (실습용 가짜 값 - 실제로 쓰이는 키가 아님)
-INTERNAL_API_KEY = "9f2c7a1e4b8d3f6a0c5e7b9d2a4f6c8e1b3d5f7a"
-ADMIN_JWT = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZG1pbiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTcwMDAwMDAwMH0.k3Jx9QmW2nVb7Lp0sT4yHc8RzE1uGdA6fXoKiNwMjYq"
+INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY")
+ADMIN_JWT = os.getenv("ADMIN_JWT")
 
 DB_HOST = os.getenv("DB_HOST", "db")
 DB_USER = os.getenv("DB_USER", "appuser")
